@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ISB Bank | Digital Portal</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        :root {
+            --bg-color: #f4f7f9;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --text-muted: #7f8c8d;
+            --accent: #3498db; /* Professional Blue */
+            --success: #27ae60;
+            --danger: #e74c3c;
+        }
+        body { background-color: var(--bg-color); color: var(--text-main); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .navbar { background-color: #ffffff; border-bottom: 2px solid #e1e8ed; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .card { background-color: var(--card-bg); border: none; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); color: var(--text-main); }
+        
+        /* Input Styling - High Contrast */
+        .form-control, .form-select { 
+            background-color: #ffffff; 
+            border: 1px solid #ced4da; 
+            color: #2c3e50; 
+            padding: 10px;
+        }
+        .form-control::placeholder {
+            color: #95a5a6;
+            opacity: 1; 
+        }
+        .form-control:focus { 
+            border-color: var(--accent); 
+            box-shadow: 0 0 0 0.2rem rgba(52, 152, 219, 0.15); 
+        }
+
+        .btn-primary { background-color: var(--accent); border: none; font-weight: 600; padding: 10px; }
+        .btn-primary:hover { background-color: #2980b9; }
+        
+        .scroll-area { 
+            height: 220px; 
+            overflow-y: auto; 
+            background: #ffffff; 
+            padding: 15px; 
+            border-radius: 8px; 
+            border: 1px solid #e1e8ed; 
+        }
+        .status-pill { 
+            font-size: 0.75rem; 
+            padding: 3px 10px; 
+            border-radius: 20px; 
+            background: #ebf5fb; 
+            color: #2980b9;
+            font-weight: bold;
+        }
+        .log-entry { border-left: 3px solid var(--accent); padding-left: 10px; margin-bottom: 8px; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-light mb-4">
+        <div class="container">
+            <span class="navbar-brand mb-0 h1 text-primary">🛡️ ISB Bank Simulator</span>
+            <span class="badge bg-success">System Active</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="card p-4 mb-4">
+                    <h5 class="mb-3">Open New Account</h5>
+                    <div class="mb-2"><input id="name" class="form-control" placeholder="Enter Full Name"></div>
+                    <div class="mb-2"><input id="email" class="form-control" placeholder="Enter Email Address"></div>
+                    <div class="mb-2"><input id="initial" type="number" class="form-control" placeholder="Initial Deposit (₹)"></div>
+                    <div class="mb-3">
+                        <select id="type" class="form-select">
+                            <option value="SAVINGS">Savings Account</option>
+                            <option value="CURRENT">Current Account</option>
+                        </select>
+                    </div>
+                    <button onclick="createAccount()" class="btn btn-primary w-100">Create Account</button>
+                </div>
+
+                <div class="card p-4">
+                    <h5 class="mb-3">Quick Transaction</h5>
+                    <input id="transId" class="form-control mb-2" placeholder="Account ID">
+                    <input id="amount" type="number" class="form-control mb-3" placeholder="Amount (₹)">
+                    <div class="d-flex gap-2">
+                        <button onclick="transact('deposit')" class="btn btn-outline-success flex-grow-1">Deposit</button>
+                        <button onclick="transact('withdraw')" class="btn btn-outline-danger flex-grow-1">Withdraw</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="card p-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="m-0">Customer Database</h5>
+                        <button onclick="loadAccounts()" class="btn btn-sm btn-outline-primary">Refresh Data</button>
+                    </div>
+                    <div id="accountsList" class="scroll-area">
+                        </div>
+                </div>
+
+                <div class="card p-4 mb-4">
+                    <h5 class="mb-3">Transaction Report</h5>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <select id="reportType" class="form-select">
+                                <option value="All">All Types</option>
+                                <option value="DEPOSIT">Deposit</option>
+                                <option value="WITHDRAW">Withdraw</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <input id="reportStart" type="date" class="form-control" value="">
+                        </div>
+                        <div class="col-md-4">
+                            <input id="reportEnd" type="date" class="form-control" value="">
+                        </div>
+                    </div>
+                    <button onclick="loadReport()" class="btn btn-primary w-100 mb-3">Load Report</button>
+                    <div id="reportSummary" class="scroll-area text-muted">
+                        <div class="log-entry">Run a report to see summary and transaction details.</div>
+                    </div>
+                </div>
+
+                <div class="card p-4">
+                    <h5 class="mb-3">Activity Log</h5>
+                    <div id="transactionLogs" class="scroll-area text-muted">
+                        <div class="log-entry">System initialized. Waiting for data...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = "/api/accounts";
+
+        function setDefaultReportDates() {
+            const today = new Date();
+            const prior = new Date();
+            prior.setDate(today.getDate() - 30);
+            document.getElementById('reportEnd').value = today.toISOString().split('T')[0];
+            document.getElementById('reportStart').value = prior.toISOString().split('T')[0];
+        }
+
+        async function loadAccounts() {
+            try {
+                const res = await fetch(API);
+                const data = await res.json();
+                const list = document.getElementById('accountsList');
+                list.innerHTML = data.map(acc => `
+    <div class="d-flex justify-content-between align-items-center border-bottom py-3">
+        <div>
+            <span class="fw-bold">${acc.name}</span> <span class="status-pill">${acc.accountNumber}</span><br>
+            <small class="text-muted">ID: ${acc.id} | Type: ${acc.accountType}</small>
+        </div>
+        <div class="text-end">
+            <h5 class="text-success m-0">₹${acc.balance}</h5>
+            <button onclick="deleteAccount(${acc.id})" class="btn btn-sm btn-link text-danger p-0" style="font-size: 0.7rem;">Close Account</button>
+        </div>
+    </div>
+`).join('');
+            } catch (e) {
+                console.error("Fetch error:", e);
+            }
+        }
+
+        async function createAccount() {
+            const acc = {
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                balance: document.getElementById('initial').value,
+                accountType: document.getElementById('type').value
+            };
+            await fetch(API + "/create", {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(acc)
+            });
+            loadAccounts();
+            logAction(`SUCCESS: Created account for ${acc.name}`);
+        }
+
+        async function transact(type) {
+            const id = document.getElementById('transId').value;
+            const amt = document.getElementById('amount').value;
+            if(!id || !amt) return alert("Missing ID or Amount");
+
+            const res = await fetch(`${API}/${id}/${type}?amount=${amt}`, {method: 'POST'});
+            if(res.ok) {
+                logAction(`COMPLETED: ${type.toUpperCase()} of ₹${amt} for ID ${id}`);
+                loadAccounts();
+            } else {
+                logAction(`FAILED: ${type.toUpperCase()} for ID ${id}`, true);
+            }
+        }
+
+        function logAction(msg, isError = false) {
+            const logs = document.getElementById('transactionLogs');
+            const color = isError ? 'text-danger' : 'text-primary';
+            const time = new Date().toLocaleTimeString();
+            logs.innerHTML = `<div class="log-entry ${color}">[${time}] ${msg}</div>` + logs.innerHTML;
+        }
+
+        async function loadReport() {
+            const type = document.getElementById('reportType').value;
+            const start = document.getElementById('reportStart').value;
+            const end = document.getElementById('reportEnd').value;
+
+            if (!start || !end) {
+                alert('Please select both start and end dates for the report.');
+                return;
+            }
+
+            const params = new URLSearchParams({
+                type,
+                startDate: start,
+                endDate: end
+            });
+            try {
+                const res = await fetch(`${API}/reports/filter?${params.toString()}`);
+                if (!res.ok) {
+                    throw new Error('Unable to load report');
+                }
+                const data = await res.json();
+                const summary = document.getElementById('reportSummary');
+                const trxList = data.transactions || [];
+                summary.innerHTML = `
+                    <div class="log-entry">
+                        <strong>Total Transactions:</strong> ${data.transactionCount}<br>
+                        <strong>Total Balance Change:</strong> ₹${data.totalBalance.toFixed(2)}<br>
+                        <strong>Total Deposits:</strong> ₹${data.totalDeposits.toFixed(2)}<br>
+                        <strong>Total Withdrawals:</strong> ₹${data.totalWithdrawals.toFixed(2)}<br>
+                        <strong>Failed Amount:</strong> ₹${data.totalFailed.toFixed(2)}
+                    </div>
+                    <div class="log-entry">
+                        <strong>Transactions (${trxList.length} shown):</strong><br>
+                        ${trxList.slice(0, 10).map(trx => `
+                            <div class="mt-2">
+                                ${trx.dateTime.replace('T', ' ')} — ${trx.type} ₹${trx.amount} <span class="status-pill">${trx.status}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                logAction(`Loaded report for ${type} from ${start} to ${end}`);
+            } catch (e) {
+                logAction(`REPORT ERROR: ${e.message}`, true);
+            }
+        }
+
+        async function deleteAccount(id) {
+            if (!confirm("Are you sure you want to close this account?")) return;
+
+            const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                logAction(`DELETED: Account ID ${id} has been closed.`);
+                loadAccounts(); // Refresh the list
+            } else {
+                logAction(`ERROR: Could not delete ID ${id}`, true);
+            }
+        }
+
+        setDefaultReportDates();
+        loadAccounts();
+    </script>
+</body>
+</html>
